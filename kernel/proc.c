@@ -245,6 +245,10 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
   //unmap also the usyscall.
   uvmunmap(pagetable,USYSCALL,1,0);
+  //1 means only one page.
+  //0 means keep the page.
+
+  //Free the other pages.
   uvmfree(pagetable, sz);
 }
 
