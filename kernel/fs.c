@@ -403,10 +403,11 @@ ireclaim(int dev)
 // If there is no such block, bmap allocates one.
 // returns 0 if out of disk space.
 static uint
-bmap(struct inode *ip, uint bn)
+bmap(struct inode *ip, uint bn) //converts logical block number (bn) into physical address 
 {
-  uint addr, *a;
-  struct buf *bp;
+  uint addr, *a,*a1;
+  uint first_index,second_index;
+  struct buf *bp,*bp1;
 
   if(bn < NDIRECT){
     if((addr = ip->addrs[bn]) == 0){
@@ -431,15 +432,53 @@ bmap(struct inode *ip, uint bn)
     a = (uint*)bp->data;
     if((addr = a[bn]) == 0){
       addr = balloc(ip->dev);
-      if(addr){
-        a[bn] = addr;
-        log_write(bp);
+      if(addr==0){
+        brelse(bp);
+        return 0;
       }
+      a[bn] = addr;
+      log_write(bp);
     }
     brelse(bp);
     return addr;
   }
-
+  bn-=NINDIRECT;
+  if(bn < NDINDIRECT){
+     first_index=bn/NINDIRECT;
+     second_index=bn%NINDIRECT;
+     if((addr = ip->addrs[NDIRECT+1]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0)
+        return 0;
+      ip->addrs[NDIRECT+1] = addr;
+    }
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[first_index]) == 0){
+      addr = balloc(ip->dev);
+      if(addr==0){
+        brelse(bp);
+        return 0;
+      }
+      a[first_index] = addr;
+      log_write(bp);
+    }
+    bp1 = bread(ip->dev, addr);
+    a1=(uint*)bp1->data;
+    if((addr = a1[second_index]) == 0){
+      addr = balloc(ip->dev);
+      if(addr==0){
+        brelse(bp1);
+        brelse(bp);
+        return 0;
+      }
+      a1[second_index] = addr;
+      log_write(bp1);
+    }
+    brelse(bp1);
+    brelse(bp);
+    return addr;
+  }
   panic("bmap: out of range");
 }
 
@@ -449,18 +488,18 @@ void
 itrunc(struct inode *ip)
 {
   int i, j;
-  struct buf *bp;
-  uint *a;
+  struct buf *bp,*bp1;
+  uint *a,*a1;
 
   for(i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
-      bfree(ip->dev, ip->addrs[i]);
-      ip->addrs[i] = 0;
+      bfree(ip->dev, ip->addrs[i]);//free direct blocks
+      ip->addrs[i] = 0;//reset address to 0
     }
   }
 
   if(ip->addrs[NDIRECT]){
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
+    bp = bread(ip->dev, ip->addrs[NDIRECT]);//resda indirect block and access its arrray of addresses
     a = (uint*)bp->data;
     for(j = 0; j < NINDIRECT; j++){
       if(a[j])
@@ -471,6 +510,25 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT] = 0;
   }
 
+  if(ip->addrs[NDIRECT+1]){
+     bp = bread(ip->dev, ip->addrs[NDIRECT+1]);
+     a=(uint*)bp->data;
+     for(i=0;i<NINDIRECT;i++){
+        if(a[i]){
+           bp1=bread(ip->dev,a[i]);
+           a1=(uint*)bp1->data;
+           for(j=0;j<NINDIRECT;j++){
+              if(a1[j])
+                 bfree(ip->dev,a1[j]);
+           }
+           brelse(bp1);
+           bfree(ip->dev,a[i]);
+        }
+     }
+     brelse(bp);
+     bfree(ip->dev,ip->addrs[NDIRECT+1]);
+     ip->addrs[NDIRECT+1]=0;
+  }
   ip->size = 0;
   iupdate(ip);
 }
