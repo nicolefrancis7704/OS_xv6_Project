@@ -36,7 +36,7 @@ struct dinode {
   short minor;          // Minor device number (T_DEVICE only)
   short nlink;          // Number of links to inode in file system
   uint size;            // Size of file (bytes)
-  uint addrs[NDIRECT+2];   // Data block addresses , 13 addresses slots : 11 direct addresses , 1 single indirect address and 2 double indirect address
+  uint addrs[NDIRECT+2];   // Data block addresses , 13 addresses slots : 11 direct addresses , 1 single indirect address and 1 double indirect address
 };
 
 // Inodes per block.
