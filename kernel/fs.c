@@ -488,8 +488,8 @@ void
 itrunc(struct inode *ip)
 {
   int i, j;
-  struct buf *bp,*bp1;
-  uint *a,*a1;
+  struct buf *bp;
+  uint *a;
 
   for(i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
@@ -497,7 +497,7 @@ itrunc(struct inode *ip)
       ip->addrs[i] = 0;//reset address to 0
     }
   }
-
+   // single indirect 
   if(ip->addrs[NDIRECT]){
     bp = bread(ip->dev, ip->addrs[NDIRECT]);//resda indirect block and access its arrray of addresses
     a = (uint*)bp->data;
@@ -509,23 +509,26 @@ itrunc(struct inode *ip)
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
   }
-
+   // double indirect
   if(ip->addrs[NDIRECT+1]){
-     bp = bread(ip->dev, ip->addrs[NDIRECT+1]);
-     a=(uint*)bp->data;
+    struct buf *bp1,*bp2;
+    uint *a1,*a2;
+
+     bp1 = bread(ip->dev, ip->addrs[NDIRECT+1]);
+     a1 =(uint*)bp1->data;
      for(i=0;i<NINDIRECT;i++){
-        if(a[i]){
-           bp1=bread(ip->dev,a[i]);
-           a1=(uint*)bp1->data;
+        if(a1[i]){
+           bp2=bread(ip->dev,a1[i]);
+           a2=(uint*)bp2->data;
            for(j=0;j<NINDIRECT;j++){
-              if(a1[j])
-                 bfree(ip->dev,a1[j]);
+              if(a2[j])
+                 bfree(ip->dev,a2[j]);
            }
-           brelse(bp1);
-           bfree(ip->dev,a[i]);
+           brelse(bp2);
+           bfree(ip->dev,a1[i]);
         }
      }
-     brelse(bp);
+     brelse(bp1);
      bfree(ip->dev,ip->addrs[NDIRECT+1]);
      ip->addrs[NDIRECT+1]=0;
   }
